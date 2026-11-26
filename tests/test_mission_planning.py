@@ -43,3 +43,33 @@ def test_rejects_invalid_polygon():
 
     with pytest.raises(ValueError):
         plan_boustrophedon_path([(0, 0), (1, 1)], altitude=10.0, lane_spacing=5.0)
+
+
+import pytest
+from shapely.geometry import LineString, Polygon
+
+
+def test_lanes_cover_whole_height():
+    # 100 m hoch, 30 m Bahnabstand: auch der obere Rand muss abgedeckt sein
+    square = [(0, 0), (100, 0), (100, 100), (0, 100)]
+    spacing = 30.0
+    waypoints = plan_boustrophedon_path(square, altitude=30.0, lane_spacing=spacing)
+    lane_ys = sorted({round(wp.y, 6) for wp in waypoints})
+    for i in range(201):
+        y = i * 0.5
+        assert min(abs(y - ly) for ly in lane_ys) <= spacing / 2 + 1e-6, f"y={y} nicht abgedeckt"
+
+
+def test_all_legs_stay_inside_convex_area():
+    area = [(0, 0), (120, 10), (140, 90), (30, 110), (-10, 50)]
+    waypoints = plan_boustrophedon_path(area, altitude=30.0, lane_spacing=15.0)
+    poly = Polygon(area).buffer(0.01)
+    for a, b in zip(waypoints, waypoints[1:]):
+        assert poly.contains(LineString([(a.x, a.y), (b.x, b.y)]))
+
+
+def test_rejects_area_where_path_would_leave_it():
+    # U-Form: zwischen den Schenkeln liegt Gelände außerhalb des Gebiets
+    u_shape = [(0, 0), (100, 0), (100, 100), (60, 100), (60, 40), (40, 40), (40, 100), (0, 100)]
+    with pytest.raises(ValueError):
+        plan_boustrophedon_path(u_shape, altitude=30.0, lane_spacing=10.0)
